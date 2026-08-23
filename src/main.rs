@@ -14,10 +14,9 @@ use crossterm::event::{read, Event, KeyCode, KeyModifiers};
 
 use buffer::{copy_selection, paste_clipboard};
 
-use models::{HexData, Message, Mode};
+use models::Mode;
 
-use crate::{app::App, logger::Logger, models::Selection};
-use std::rc::Rc;
+use crate::{app::App, models::Selection};
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let cli = Cli::try_parse()?;
 
@@ -37,10 +36,29 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     app.screen.setup()?;
     loop {
-        app.render();
+        app.render()?;
 
         if poll(Duration::from_millis(50))? {
             match read()? {
+                Event::Paste(_data) => {
+                    app.logger.borrow_mut().add_debug_log("Ctrl+V (вставка)", 3);
+                    let selection = app.screen.selection_range().map_or_else(
+                        || Selection {
+                            start: None,
+                            end: None,
+                        },
+                        |(s, e)| Selection {
+                            start: Some(s),
+                            end: Some(e),
+                        },
+                    );
+                    paste_clipboard(
+                        &selection,
+                        app.screen.get_pos(),
+                        &mut app.hex_data.data,
+                        &mut app.logger,
+                    )?;
+                }
                 Event::Key(event) => {
                     app.logger.borrow_mut().add_debug_log(
                         &format!(
@@ -81,33 +99,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                                         &app.hex_data.data,
                                     )?;
                                 }
-                                true
-                            } else {
-                                false
-                            }
-                        }
-                        // Ctrl+V – вставка (включая управляющий символ 0x16)
-                        (KeyModifiers::CONTROL, KeyCode::Char('v'))
-                        | (KeyModifiers::NONE, KeyCode::Char('\x16')) => {
-                            if event.is_press() {
-                                app.logger.borrow_mut().add_debug_log("Ctrl+V (вставка)", 3);
-                                // Получаем выделение (если есть)
-                                let selection = app.screen.selection_range().map_or_else(
-                                    || Selection {
-                                        start: None,
-                                        end: None,
-                                    },
-                                    |(s, e)| Selection {
-                                        start: Some(s),
-                                        end: Some(e),
-                                    },
-                                );
-                                paste_clipboard(
-                                    &selection,
-                                    app.screen.get_pos(),
-                                    &mut app.hex_data.data,
-                                    &mut app.logger,
-                                )?;
                                 true
                             } else {
                                 false
@@ -191,7 +182,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         _ => {}
                     }
                 }
-                _ => {}
+                other => {
+                    app.logger
+                        .borrow_mut()
+                        .add_debug_log(&format!("Необработанное событие: {:?}", other), 3);
+                }
             }
         }
         app.logger.borrow_mut().retain()

@@ -1,4 +1,3 @@
-use crate::cli_params::Cli;
 use crate::logger::Logger;
 use crate::models::{HexData, Mode};
 use crate::ui::Screen;

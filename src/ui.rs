@@ -1,6 +1,7 @@
-use crate::logger::{self, Logger};
+use crate::logger::Logger;
 use crate::models::Mode::Edit;
 use crate::models::{HexData, Message, Mode};
+use crossterm::event::{DisableBracketedPaste, EnableBracketedPaste};
 use crossterm::execute;
 use crossterm::terminal::{
     disable_raw_mode, enable_raw_mode, Clear, ClearType, EnterAlternateScreen, LeaveAlternateScreen,
@@ -116,12 +117,14 @@ impl Screen {
     }
     pub fn setup(&self) -> Result<(), std::io::Error> {
         execute!(stdout(), EnterAlternateScreen)?;
+        execute!(stdout(), EnableBracketedPaste)?;
         enable_raw_mode()?;
         Ok(())
     }
     pub fn dispose(&self) -> Result<(), std::io::Error> {
         disable_raw_mode()?;
         execute!(stdout(), LeaveAlternateScreen)?;
+        execute!(stdout(), DisableBracketedPaste)?;
         Ok(())
     }
     pub fn _clear(&self) -> Result<(), std::io::Error> {
