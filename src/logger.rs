@@ -1,12 +1,14 @@
 use crate::models::{LogLevel, Message};
 pub struct Logger {
     messages: Vec<Message>,
+    pub fix_log: bool,
 }
 
 impl Logger {
     pub fn new() -> Self {
         Self {
             messages: Vec::new(),
+            fix_log: false,
         }
     }
 
@@ -33,7 +35,9 @@ impl Logger {
         &self.messages
     }
     pub fn retain(&mut self) {
-        self.messages.retain(|msg| !msg.is_expired());
+        if !self.fix_log {
+            self.messages.retain(|msg| !msg.is_expired());
+        }
     }
     /// Очищает все сообщения
     pub fn clear(&mut self) {

@@ -108,7 +108,7 @@ impl Screen {
         }
         None
     }
-    pub fn is_single_byte(&self) -> bool {
+    pub fn _is_single_byte(&self) -> bool {
         if let Some((s, e)) = self.selection_range() {
             s + 1 == e // длина 1
         } else {
@@ -116,15 +116,16 @@ impl Screen {
         }
     }
     pub fn setup(&self) -> Result<(), std::io::Error> {
+        enable_raw_mode()?;
         execute!(stdout(), EnterAlternateScreen)?;
         execute!(stdout(), EnableBracketedPaste)?;
-        enable_raw_mode()?;
+
         Ok(())
     }
     pub fn dispose(&self) -> Result<(), std::io::Error> {
-        disable_raw_mode()?;
         execute!(stdout(), LeaveAlternateScreen)?;
         execute!(stdout(), DisableBracketedPaste)?;
+        disable_raw_mode()?;
         Ok(())
     }
     pub fn _clear(&self) -> Result<(), std::io::Error> {
@@ -134,12 +135,12 @@ impl Screen {
     fn create_layout(area: Rect) -> Vec<Rect> {
         let outer_layout = Layout::default()
             .direction(Direction::Vertical)
-            .constraints(vec![Constraint::Percentage(50), Constraint::Percentage(50)])
+            .constraints(vec![Constraint::Percentage(80), Constraint::Percentage(20)])
             .split(area);
 
         let inner_layout = Layout::default()
             .direction(Direction::Horizontal)
-            .constraints(vec![Constraint::Percentage(75), Constraint::Percentage(25)])
+            .constraints(vec![Constraint::Percentage(55), Constraint::Percentage(45)])
             .split(outer_layout[0]);
         let vec: Vec<Rect> = outer_layout.to_vec();
         let mut all_rects = vec.clone();

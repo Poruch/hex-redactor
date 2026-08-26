@@ -35,13 +35,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut app = App::new(&filename, cli.offset)?;
 
     app.screen.setup()?;
+    app.logger.borrow_mut().fix_log = true;
     loop {
         app.render()?;
 
         if poll(Duration::from_millis(50))? {
             match read()? {
                 Event::Paste(_data) => {
-                    app.logger.borrow_mut().add_debug_log("Ctrl+V (вставка)", 3);
+                    app.logger.borrow_mut().add_debug_log("Ctrl+V (вставка)", 4);
                     let selection = app.screen.selection_range().map_or_else(
                         || Selection {
                             start: None,
@@ -60,13 +61,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     )?;
                 }
                 Event::Key(event) => {
-                    app.logger.borrow_mut().add_debug_log(
-                        &format!(
-                            "Key: code={:?}, modifiers={:?}",
-                            event.code, event.modifiers
-                        ),
-                        3,
-                    );
+                    // app.logger.borrow_mut().add_debug_log(
+                    //     &format!(
+                    //         "Key: code={:?}, modifiers={:?}",
+                    //         event.code, event.modifiers
+                    //     ),
+                    //     3,
+                    // );
                     let is_global = match (event.modifiers, event.code) {
                         (KeyModifiers::CONTROL, KeyCode::Char('s')) => {
                             // Ctrl+S: сохранить
@@ -84,9 +85,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                             // Ctrl+Q: выход
                             return Ok(());
                         }
-                        (KeyModifiers::CONTROL, KeyCode::Char('c'))
-                        | (KeyModifiers::NONE, KeyCode::Char('\x03')) => {
+                        (KeyModifiers::CONTROL, KeyCode::Char('f')) => {
                             if event.is_press() {
+                                app.logger
+                                    .borrow_mut()
+                                    .add_debug_log("Ctrl+C (копирование)", 3);
                                 if let Some((s, e)) = app.screen.selection_range() {
                                     app.logger
                                         .borrow_mut()
@@ -103,6 +106,35 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                             } else {
                                 false
                             }
+                        }
+                        (KeyModifiers::CONTROL, KeyCode::Char('g')) => {
+                            if event.is_press() {
+                                app.logger
+                                    .borrow_mut()
+                                    .add_debug_log("Shift+V (Вставка)", 3);
+                                let selection = app.screen.selection_range().map_or_else(
+                                    || Selection {
+                                        start: None,
+                                        end: None,
+                                    },
+                                    |(s, e)| Selection {
+                                        start: Some(s),
+                                        end: Some(e),
+                                    },
+                                );
+                                paste_clipboard(
+                                    &selection,
+                                    app.screen.get_pos(),
+                                    &mut app.hex_data.data,
+                                    &mut app.logger,
+                                )?;
+                                true
+                            } else {
+                                false
+                            }
+                        }
+                        (_, KeyCode::Esc) => {
+                            break;
                         }
                         _ => false,
                     };
@@ -148,9 +180,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                                     };
                                 }
                             }
-                            (_, KeyCode::Esc) => {
-                                break;
-                            }
+
                             _ => {}
                         },
                         Mode::Edit { ref mut input } => match event.code {
@@ -182,10 +212,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         _ => {}
                     }
                 }
-                other => {
-                    app.logger
-                        .borrow_mut()
-                        .add_debug_log(&format!("Необработанное событие: {:?}", other), 3);
+                _other => {
+                    // app.logger
+                    //     .borrow_mut()
+                    //     .add_debug_log(&format!("Необработанное событие: {:?}", other), 3);
                 }
             }
         }

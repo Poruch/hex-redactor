@@ -26,29 +26,32 @@ pub fn paste_clipboard(
     logger: &mut Rc<RefCell<Logger>>,
 ) -> Result<(), arboard::Error> {
     let mut clipboard = Clipboard::new()?;
-    let mut logger = logger.borrow_mut();
+    let mut logger_guard = logger.borrow_mut();
+
     let text = match clipboard.get_text() {
         Ok(t) => t,
         Err(e) => {
-            logger.add_system_log(&format!("Ошибка чтения буфера обмена: {}", e), 3);
+            logger_guard.add_system_log(&format!("Ошибка чтения буфера обмена: {}", e), 3);
             return Ok(());
         }
     };
-    logger.add_debug_log(&format!("Текст из буфера: {:?}", text), 3);
 
     let paste_bytes = parse_paste_text(&text);
-    logger.add_debug_log(&format!("Парсинг дал {} байт", paste_bytes.len()), 3);
     if paste_bytes.is_empty() {
-        logger.add_system_log("Нет данных для вставки", 3);
+        logger_guard.add_system_log("Нет данных для вставки (ожидается hex-строка)", 3);
         return Ok(());
     }
 
     let pos = *cursor_pos;
+
     if let Some((l, r)) = selection.range() {
-        if l > data.len() || r > data.len() {
-            logger.add_system_log(
+        // ==========================================
+        // СЛУЧАЙ 1: ЕСТЬ ВЫДЕЛЕНИЕ → ЗАМЕНА
+        // ==========================================
+        if l > data.len() || r > data.len() || l > r {
+            logger_guard.add_system_log(
                 &format!(
-                    "Индексы выходят за пределы: l={}, r={}, len={}",
+                    "Индексы выделения некорректны: l={}, r={}, len={}",
                     l,
                     r,
                     data.len()
@@ -57,27 +60,54 @@ pub fn paste_clipboard(
             );
             return Ok(());
         }
+
+        // Заменяем выделенный диапазон на данные из буфера
         data.splice(l..r, paste_bytes.iter().cloned());
-        *cursor_pos = l + paste_bytes.len();
-        logger.add_user_log(
-            &format!("Вставлено {} байт (замена выделения)", paste_bytes.len()),
+
+        // Курсор ставим на начало вставленных данных
+        *cursor_pos = l;
+
+        logger_guard.add_user_log(
+            &format!(
+                "Заменено {} байт (позиции {}..{}) на {} байт из буфера",
+                r - l,
+                l,
+                r,
+                paste_bytes.len()
+            ),
             3,
         );
     } else {
+        // ==========================================
+        // СЛУЧАЙ 2: НЕТ ВЫДЕЛЕНИЯ → ВСТАВКА ВПРАВО ОТ КУРСОРА
+        // ==========================================
         if pos > data.len() {
-            logger.add_system_log(
+            logger_guard.add_system_log(
                 &format!("cursor_pos {} больше длины данных {}", pos, data.len()),
                 3,
             );
             return Ok(());
         }
-        data.splice(pos..pos, paste_bytes.iter().cloned());
-        *cursor_pos = pos + paste_bytes.len();
-        logger.add_user_log(
-            &format!("Вставлено {} байт (в позиции курсора)", paste_bytes.len()),
+
+        // Вставляем ПОСЛЕ текущего байта (вправо от курсора)
+        // Если курсор в самом конце файла — просто добавляем в конец
+        let insert_pos = if pos < data.len() { pos + 1 } else { pos };
+
+        data.splice(insert_pos..insert_pos, paste_bytes.iter().cloned());
+
+        // Курсор ставим на первый вставленный байт
+        *cursor_pos = insert_pos;
+
+        logger_guard.add_user_log(
+            &format!(
+                "Вставлено {} байт вправо от курсора (позиция {})",
+                paste_bytes.len(),
+                insert_pos
+            ),
             3,
         );
     }
+
     Ok(())
 }
 
